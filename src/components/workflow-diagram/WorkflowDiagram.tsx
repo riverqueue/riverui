@@ -1,11 +1,5 @@
 import type { WorkflowTask } from "@services/workflows";
-import type {
-  EdgeTypes,
-  Node,
-  NodeChange,
-  NodeSelectionChange,
-  NodeTypes,
-} from "@xyflow/react";
+import type { EdgeTypes, Node, NodeTypes, OnNodesChange } from "@xyflow/react";
 
 import { JobState } from "@services/types";
 import { Controls, MiniMap, ReactFlow } from "@xyflow/react";
@@ -83,12 +77,6 @@ const getMiniMapNodeClassName = (
   }
 };
 
-const isNodeSelectionChange = (
-  change: NodeChange,
-): change is NodeSelectionChange => {
-  return change.type === "select";
-};
-
 export default function WorkflowDiagram({
   selectedJobId,
   setSelectedJobId,
@@ -132,12 +120,13 @@ export default function WorkflowDiagram({
   // Use workflow id to scope/reset the ReactFlow instance between navigations.
   const workflowIdForInstance = tasks[0]?.workflowID ?? "unknown-workflow";
 
-  const onNodesChange = useCallback(
-    (changes: NodeChange[]) => {
-      const selectionChanges = changes.filter(isNodeSelectionChange);
-      if (selectionChanges.length === 0) return;
-
-      const selectedNode = selectionChanges.find((change) => change.selected);
+  const onNodesChange = useCallback<
+    OnNodesChange<(typeof layoutedNodes)[number]>
+  >(
+    (changes) => {
+      const selectedNode = changes
+        .getByType("select")
+        .find((change) => change.selected);
 
       if (selectedNode && BigInt(selectedNode.id) !== selectedJobId) {
         setSelectedJobId(BigInt(selectedNode.id));
