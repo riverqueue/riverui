@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Upgrade the workflow diagram to React Flow 13 and preserve job selection in the diagram. [PR #751](https://github.com/riverqueue/riverui/pull/751).
 - The `riverui` and `riverproui` Go module zips include only Go source, module files, docs, and the built frontend. Repository tooling, development configuration, and test files are no longer published, and a release fails if its zip would include anything else or leave out part of the built frontend. [PR #745](https://github.com/riverqueue/riverui/pull/745).
 
 ## [v0.23.0] - 2026-11-22

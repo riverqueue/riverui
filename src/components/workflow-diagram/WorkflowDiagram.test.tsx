@@ -1,8 +1,10 @@
+import type { OnNodesChange } from "@xyflow/react";
 import type { PropsWithChildren } from "react";
 
 import { JobState } from "@services/types";
 import { workflowJobFactory } from "@test/factories/workflowJob";
 import { act, render, screen } from "@testing-library/react";
+import { NodeChangeset } from "@xyflow/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import WorkflowDiagram from "./WorkflowDiagram";
@@ -30,14 +32,8 @@ type MockReactFlowProps = PropsWithChildren<{
   edges: MockEdge[];
   minZoom?: number;
   nodes: unknown[];
-  onNodesChange?: (changes: SelectionChange[]) => void;
+  onNodesChange?: OnNodesChange;
 }>;
-
-type SelectionChange = {
-  id: string;
-  selected: boolean;
-  type: "select";
-};
 
 let currentTheme: "dark" | "light" = "light";
 let latestReactFlowProps: MockReactFlowProps | undefined;
@@ -51,7 +47,8 @@ vi.mock("./WorkflowNode", () => ({
   default: () => null,
 }));
 
-vi.mock("@xyflow/react", () => ({
+vi.mock("@xyflow/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@xyflow/react")>()),
   BaseEdge: () => null,
   Controls: () => <div data-testid="diagram-controls" />,
   MiniMap: (props: MockMiniMapProps) => {
@@ -120,9 +117,9 @@ describe("WorkflowDiagram", () => {
     expect(latestReactFlowProps).toBeDefined();
 
     act(() => {
-      latestReactFlowProps?.onNodesChange?.([
-        { id: "2", selected: true, type: "select" },
-      ]);
+      const changes = new NodeChangeset();
+      changes.add({ id: "2", selected: true, type: "select" });
+      latestReactFlowProps?.onNodesChange?.(changes);
     });
 
     expect(setSelectedJobID).toHaveBeenCalledWith(2n);
