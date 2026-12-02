@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The `riverui` and `riverproui` Go module zips include only Go source, module files, docs, and the built frontend. Repository tooling, development configuration, and test files are no longer published, and a release fails if its zip would include anything else or leave out part of the built frontend. [PR #745](https://github.com/riverqueue/riverui/pull/745).
 
+### Security
+
+- Upgrade `golang.org/x/crypto` to v0.59.0 in the `riverui` module, and upgrade Alpine packages when building the `riverui` and `riverproui` Docker images. Image scanners such as Trivy no longer report high-severity CVE-2026-56854 in `golang.org/x/crypto` or CVE-2026-107494 and CVE-2026-124709 in OpenSSL. [PR #761](https://github.com/riverqueue/riverui/pull/761).
+
 ## [v0.23.0] - 2026-11-22
 
 ### Added
