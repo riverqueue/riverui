@@ -57,7 +57,8 @@ jobs:
         uses: actions/setup-go@v7
         with:
           cache: false
-          go-version-file: packager/go.mod
+          check-latest: true
+          go-version: stable
 
       # The script makes the same check. It's repeated here so that ordinary
       # commits skip Node.js.
