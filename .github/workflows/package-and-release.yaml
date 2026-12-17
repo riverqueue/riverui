@@ -64,7 +64,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           check-latest: true
-          go-version-file: "packager/go.mod"
+          go-version: stable
           cache-dependency-path: |
             packager/go.sum
 

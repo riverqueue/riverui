@@ -202,15 +202,13 @@ func NewHandler(opts *HandlerOpts) (*Handler, error) {
 		if projectRoot == "" {
 			return nil, errors.New("RIVER_UI_PROJECT_ROOT must be set when running with LiveFS")
 		}
+		dir := "dist"
 		if opts.DevMode {
-			publicDir := filepath.Join(projectRoot, "public")
-			opts.Logger.Info("Using live filesystem at " + publicDir)
-			frontendIndex = os.DirFS(publicDir)
-		} else {
-			distDir := filepath.Join(projectRoot, "dist")
-			opts.Logger.Info("Using live filesystem at " + distDir)
-			frontendIndex = os.DirFS(distDir)
+			dir = "public"
 		}
+		liveDir := filepath.Join(projectRoot, dir)
+		opts.Logger.Info("Using live filesystem", "path", liveDir)
+		frontendIndex = os.DirFS(liveDir)
 	}
 
 	var f fs.File

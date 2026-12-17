@@ -15,16 +15,9 @@ inputs:
   build-cache-extra-hash:
     description: Additional input hash for generated or embedded assets
     required: false
-  check-latest:
-    description: 'String flag ("true" or "false"): check for the latest matching Go version'
-    default: "false"
-    required: false
   go-version:
-    description: Go version or selector; takes precedence over go-version-file
-    required: false
-  go-version-file:
-    description: Repository-relative go.mod or go.work file
-    required: false
+    description: Go version or selector
+    required: true
   save-build-cache:
     description: >-
       String flag ("true" or "false"): save the build cache after the job. A
@@ -46,9 +39,8 @@ runs:
       uses: actions/setup-go@v7
       with:
         cache: false
-        check-latest: ${{ inputs.check-latest }}
+        check-latest: true
         go-version: ${{ inputs.go-version }}
-        go-version-file: ${{ inputs.go-version-file }}
 
     # Keep keys in outputs. Only paths use GITHUB_ENV because nested composite
     # outputs are unavailable when cache post-job inputs are resolved. Invoke

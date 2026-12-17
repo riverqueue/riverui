@@ -1032,9 +1032,10 @@ func workflowTaskWaitReasonFromInternal(waitReason riverpro.WorkflowTaskPendingR
 		return workflowTaskWaitReasonDependencies
 	case riverpro.WorkflowTaskPendingReasonWait:
 		return workflowTaskWaitReasonWait
-	default:
+	case riverpro.WorkflowTaskPendingReasonNone:
 		return workflowTaskWaitReasonNone
 	}
+	return workflowTaskWaitReasonNone
 }
 
 func workflowTaskWaitFromInternal(wait *riverworkflow.Wait) *workflowTaskWait {

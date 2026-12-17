@@ -1,6 +1,7 @@
 name: CI
 
 env:
+  GOLANGCI_LINT_VERSION: v2.16.0
   # Test database.
   TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/river_test?sslmode=disable
 
@@ -103,7 +104,8 @@ jobs:
         uses: actions/setup-go@v7
         with:
           cache: false
-          go-version-file: packager/go.mod
+          check-latest: true
+          go-version: stable
 
       # The script makes the same check. It's repeated here so that ordinary
       # commits skip Node.js.
@@ -144,7 +146,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      GOLANGCI_LINT_VERSION: v2.13.1
       GONOSUMDB: riverqueue.com/riverpro
       GOPROXY: https://proxy.golang.org,https://u:${{ secrets.RIVERPRO_GO_MOD_CREDENTIAL }}@riverqueue.com/goproxy,direct
     permissions:
@@ -223,8 +224,6 @@ jobs:
   golangci:
     name: Go lint
     runs-on: ubuntu-latest
-    env:
-      GOLANGCI_LINT_VERSION: v2.13.1
     permissions:
       contents: read
       # allow read access to pull request. Use with `only-new-issues` option.
@@ -237,8 +236,7 @@ jobs:
       - name: Set up Go for lint
         uses: ./.github/actions/setup-go-ci
         with:
-          check-latest: "true"
-          go-version-file: "./go.mod"
+          go-version: stable
 
       # ensure that there is a file in `dist` to prevent a lint error about
       # it during CI when there is nothing there:
@@ -327,7 +325,8 @@ jobs:
         uses: actions/setup-go@v7
         with:
           cache-dependency-path: packager/go.sum
-          go-version-file: "packager/go.mod"
+          check-latest: true
+          go-version: stable
 
       - name: Check module zips include the built frontend
         run: make check/modzip MODZIP_REQUIRE_FRONTEND=true
@@ -395,8 +394,7 @@ jobs:
           # The binaries embed the production frontend. Refresh their build
           # archive when its sources or build configuration change as well.
           build-cache-extra-hash: ${{ hashFiles('src/**', 'package.json', 'package-lock.json', '*.config.*', 'tsconfig*.json', '.npmrc') }}
-          check-latest: "true"
-          go-version-file: "go.mod"
+          go-version: stable
 
       - name: Install Node.js
         uses: actions/setup-node@v7

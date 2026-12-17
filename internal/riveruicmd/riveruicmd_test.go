@@ -33,9 +33,7 @@ func TestInitServer(t *testing.T) { //nolint:tparallel
 	t.Setenv("DEV", "true")
 	t.Setenv("DATABASE_URL", databaseURL)
 
-	type testBundle struct{}
-
-	setup := func(t *testing.T) (*initServerResult, *testBundle) {
+	setup := func(t *testing.T) *initServerResult {
 		t.Helper()
 
 		initRes, err := initServer(ctx, &initServerOpts{
@@ -52,12 +50,12 @@ func TestInitServer(t *testing.T) { //nolint:tparallel
 		require.NoError(t, err)
 		t.Cleanup(initRes.dbPool.Close)
 
-		return initRes, &testBundle{}
+		return initRes
 	}
 
 	t.Run("WithDatabaseURL", func(t *testing.T) {
 		t.Parallel()
-		initRes, _ := setup(t)
+		initRes := setup(t)
 
 		_, err := initRes.dbPool.Exec(ctx, "SELECT 1")
 		require.NoError(t, err)
@@ -78,7 +76,7 @@ func TestInitServer(t *testing.T) { //nolint:tparallel
 		t.Setenv("PGSSLMODE", parsedURL.Query().Get("sslmode"))
 		t.Setenv("PGUSER", parsedURL.User.Username())
 
-		initRes, _ := setup(t)
+		initRes := setup(t)
 
 		_, err = initRes.dbPool.Exec(ctx, "SELECT 1")
 		require.NoError(t, err)
@@ -112,7 +110,7 @@ func TestInitServer(t *testing.T) { //nolint:tparallel
 		t.Run("DefaultValueIsFalse", func(t *testing.T) {
 			t.Parallel()
 
-			initRes, _ := setup(t)
+			initRes := setup(t)
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/features", nil)
 			recorder := httptest.NewRecorder()
 			initRes.uiHandler.ServeHTTP(recorder, req)
@@ -129,7 +127,7 @@ func TestInitServer(t *testing.T) { //nolint:tparallel
 		t.Run("SetToTrueWithTrue", func(t *testing.T) {
 			// Cannot be parallelized because of Setenv calls.
 			t.Setenv("RIVER_JOB_LIST_HIDE_ARGS_BY_DEFAULT", "true")
-			initRes, _ := setup(t)
+			initRes := setup(t)
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/features", nil)
 			recorder := httptest.NewRecorder()
 			initRes.uiHandler.ServeHTTP(recorder, req)
@@ -146,7 +144,7 @@ func TestInitServer(t *testing.T) { //nolint:tparallel
 		t.Run("SetToTrueWith1", func(t *testing.T) {
 			// Cannot be parallelized because of Setenv calls.
 			t.Setenv("RIVER_JOB_LIST_HIDE_ARGS_BY_DEFAULT", "1")
-			initRes, _ := setup(t)
+			initRes := setup(t)
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/features", nil)
 			recorder := httptest.NewRecorder()
 			initRes.uiHandler.ServeHTTP(recorder, req)
