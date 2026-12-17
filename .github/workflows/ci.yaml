@@ -1,6 +1,7 @@
 name: CI
 
 env:
+  GOLANGCI_LINT_VERSION: v2.16.0
   # Test database.
   TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/river_test?sslmode=disable
 
@@ -145,7 +146,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      GOLANGCI_LINT_VERSION: v2.13.1
       GONOSUMDB: riverqueue.com/riverpro
       GOPROXY: https://proxy.golang.org,https://u:${{ secrets.RIVERPRO_GO_MOD_CREDENTIAL }}@riverqueue.com/goproxy,direct
     permissions:
@@ -224,8 +224,6 @@ jobs:
   golangci:
     name: Go lint
     runs-on: ubuntu-latest
-    env:
-      GOLANGCI_LINT_VERSION: v2.13.1
     permissions:
       contents: read
       # allow read access to pull request. Use with `only-new-issues` option.
