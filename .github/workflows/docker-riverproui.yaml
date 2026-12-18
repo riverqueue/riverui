@@ -14,13 +14,17 @@ on:
       ref:
         description: "Release ref to operate on (format: riverproui/vX.Y.Z)"
         required: true
+      retag_only:
+        description: "Refresh stable Docker aliases from an existing release without rebuilding or signing"
+        type: boolean
+        default: false
       verify_only:
         description: "Verification/prefetch only (skip rebuild and pushes)"
         required: false
         type: boolean
         default: false
       ecr_manifest_digest:
-        description: "Optional ECR index digest (sha256:...) to verify index without ECR access"
+        description: "Optional expected ECR index digest for retagging or offline verification"
         required: false
         type: string
       force_prefetch:
@@ -39,6 +43,7 @@ jobs:
   # runs npm, so this job has no secrets.
   riverui-candidate:
     name: Package riverui candidate
+    if: ${{ !inputs.retag_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -91,11 +96,10 @@ jobs:
     name: "Build image: riverproui (${{ matrix.docker_platform }})"
     needs: riverui-candidate
     runs-on: ${{ matrix.runner }}
-    # Skip this job when manually dispatched with verify_only=true. Otherwise
-    # run even if the candidate job failed: a skipped job would leave this
+    # For builds, run even if the candidate job failed: skipping would leave this
     # required check unreported, and without the candidate, a release commit
     # fails in the image build.
-    if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.verify_only) }}
+    if: ${{ !cancelled() && !inputs.verify_only && !inputs.retag_only }}
     env:
       ECR_ACCOUNT_ID: ${{ secrets.ECR_CACHE_AWS_ACCOUNT_ID }}
       ECR_ROLE_ARN: ${{ secrets.ECR_CACHE_ROLE_ARN }}
@@ -200,10 +204,8 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - build-riverproui
-    # Skip this job when manually dispatched with verify_only=true. A failed
-    # candidate job would otherwise skip this job even after the image builds
-    # pass, so check the image builds' result directly.
-    if: ${{ !cancelled() && needs.build-riverproui.result == 'success' && !(github.event_name == 'workflow_dispatch' && inputs.verify_only) }}
+    # A retag reuses the published index and needs no build artifacts.
+    if: ${{ !cancelled() && (inputs.retag_only || needs.build-riverproui.result == 'success') }}
     permissions:
       contents: read
       id-token: write
@@ -220,6 +222,17 @@ jobs:
       mutable_tags: ${{ steps.tag_mutable.outputs.tags }}
 
     steps:
+      - name: Validate retag request
+        if: inputs.retag_only
+        env:
+          REF: ${{ inputs.ref }}
+          VERIFY_ONLY: ${{ inputs.verify_only }}
+        run: |
+          if [[ "$VERIFY_ONLY" == true || ! "$REF" =~ ^riverproui/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Retagging requires riverproui/vX.Y.Z and verify_only=false"
+            exit 1
+          fi
+
       - name: Checkout full history (no tags yet)
         uses: actions/checkout@v7.0.1
         with:
@@ -231,12 +244,15 @@ jobs:
         run: git fetch --tags --force
 
       - name: Set up Docker Buildx
+        if: ${{ !inputs.retag_only }}
         uses: docker/setup-buildx-action@v4
 
       - name: Set up ORAS CLI
+        if: ${{ !inputs.retag_only }}
         uses: oras-project/setup-oras@v2
 
       - name: Install Cosign
+        if: ${{ !inputs.retag_only }}
         uses: sigstore/cosign-installer@v3
 
       - name: Configure AWS Credentials
@@ -250,6 +266,7 @@ jobs:
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Download digests
+        if: ${{ !inputs.retag_only }}
         uses: actions/download-artifact@v8
         with:
           path: /tmp/digests
@@ -258,9 +275,10 @@ jobs:
 
       - name: Compute TAG
         id: compute_tag
+        env:
+          REF: ${{ inputs.ref }}
         run: |
-          if [ -n "${{ inputs.ref }}" ]; then
-            REF="${{ inputs.ref }}"
+          if [ -n "$REF" ]; then
             if [[ "$REF" =~ ^refs/tags/riverproui/v ]]; then
               TAG="${REF#refs/tags/riverproui/v}"
             elif [[ "$REF" =~ ^riverproui/v ]]; then
@@ -286,6 +304,7 @@ jobs:
           echo "ECR_IMAGE=${ECR_IMAGE}" >> $GITHUB_ENV
 
       - name: Docker meta
+        if: ${{ !inputs.retag_only }}
         id: meta
         uses: docker/metadata-action@v6
         with:
@@ -301,6 +320,7 @@ jobs:
         uses: imjasonh/setup-crane@v0.7
 
       - name: Create manifest list and push immutable tags
+        if: ${{ !inputs.retag_only }}
         working-directory: /tmp/digests
         run: |
           set -euo pipefail
@@ -322,6 +342,7 @@ jobs:
             $(printf "$ECR_IMAGE@sha256:%s " "${DIGEST_FILES[@]}")
 
       - name: Export immutable tags (short) for downstream jobs
+        if: ${{ !inputs.retag_only }}
         id: export_immutable_tags
         run: |
           TAGS=$(jq -r '.tags[] | split(":") | .[1]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
@@ -329,13 +350,28 @@ jobs:
           echo "$TAGS" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
 
+      - name: Resolve published image index
+        id: manifest_digest
+        env:
+          EXPECTED_DIGEST: ${{ inputs.retag_only && inputs.ecr_manifest_digest || '' }}
+        run: |
+          digest=$(crane digest "$ECR_IMAGE:$TAG")
+          if [[ -n "$EXPECTED_DIGEST" && "$digest" != "$EXPECTED_DIGEST" ]]; then
+            echo "::error::Unexpected digest for $TAG ($digest)"
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
       - name: Tag mutable on release if latest in series
         id: tag_mutable
+        env:
+          INDEX_DIGEST: ${{ steps.manifest_digest.outputs.digest }}
         if: startsWith(github.ref, 'refs/tags/riverproui/v') || (github.event_name == 'workflow_dispatch' && (startsWith(inputs.ref, 'refs/tags/riverproui/v') || startsWith(inputs.ref, 'riverproui/v') || startsWith(inputs.ref, 'v')))
         run: |
           set -euo pipefail
           # TAG is the requested version even when dispatching from master.
           [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 0
+          git show-ref --verify --quiet "refs/tags/riverproui/v$TAG"
           major="${TAG%%.*}"
           minor="${TAG%.*}"
 
@@ -353,10 +389,9 @@ jobs:
           if [[ "$TAG" == "$major_latest" ]]; then mutable_tags+=("v$major"); fi
           if [[ "$TAG" == "$minor_latest" ]]; then mutable_tags+=("v$minor"); fi
           # Reuse the published index so every alias has the same digest.
-          digest=$(crane digest "$ECR_IMAGE:$TAG")
           for tag in "${mutable_tags[@]}"; do
-            if [[ "$(crane digest "$ECR_IMAGE:$tag" 2>/dev/null || true)" != "$digest" ]]; then
-              crane tag "$ECR_IMAGE@$digest" "$tag"
+            if [[ "$(crane digest "$ECR_IMAGE:$tag" 2>/dev/null || true)" != "$INDEX_DIGEST" ]]; then
+              crane tag "$ECR_IMAGE@$INDEX_DIGEST" "$tag"
             fi
           done
 
@@ -366,13 +401,8 @@ jobs:
             echo "EOF" >> $GITHUB_OUTPUT
           fi
 
-      - name: Compute manifest digest for attestation
-        id: manifest_digest
-        run: |
-          DIGEST=$(crane digest "$ECR_IMAGE:$TAG")
-          echo "digest=$DIGEST" >> $GITHUB_OUTPUT
-
       - name: Generate build provenance attestation (not pushed)
+        if: ${{ !inputs.retag_only }}
         id: attest
         uses: actions/attest-build-provenance@v4.2.2
         with:
@@ -381,6 +411,7 @@ jobs:
           subject-name: riverqueue.com/riverproui
 
       - name: Resolve platform manifest digests
+        if: ${{ !inputs.retag_only }}
         id: platform_digests
         run: |
           crane manifest "$ECR_IMAGE:$TAG" > /tmp/index.json
@@ -390,15 +421,18 @@ jobs:
           echo "arm64=$ARM64_DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Extract DSSE envelope from bundle
+        if: ${{ !inputs.retag_only }}
         run: |
           jq '.dsseEnvelope' "${{ steps.attest.outputs.bundle-path }}" > /tmp/dsse.json
 
       - name: Decode DSSE payload to predicate (SLSA v1 statement)
+        if: ${{ !inputs.retag_only }}
         run: |
           jq -r '.payload' /tmp/dsse.json | base64 -d > /tmp/predicate.json
           test "$(jq -r '.predicateType' /tmp/predicate.json)" = "https://slsa.dev/provenance/v1"
 
       - name: Push Cosign attestations (index + per-platform)
+        if: ${{ !inputs.retag_only }}
         env:
           COSIGN_EXPERIMENTAL: "true"
           COSIGN_REPOSITORY: ${{ env.ECR_ACCOUNT_ID }}.dkr.ecr.${{ env.ECR_REGION }}.amazonaws.com/riverqueue/riverproui
@@ -507,6 +541,12 @@ jobs:
         id: resolve-digest
         run: |
           DIGEST=$(crane digest "$IMAGE_NAME:$TAG")
+          while read -r alias; do
+            if [[ -n "$alias" && "$(crane digest "$IMAGE_NAME:$alias")" != "$DIGEST" ]]; then
+              echo "::error::Alias $alias does not match $TAG"
+              exit 1
+            fi
+          done <<< "$MUTABLE_TAGS"
           echo "digest=$DIGEST" >> $GITHUB_OUTPUT
 
       - name: Fetch index manifest with crane (Docker preferred)
