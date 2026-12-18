@@ -7,10 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.23.1] - 2026-12-17
+
 ### Changed
 
 - Build River UI release binaries and both River UI and River UI Pro Docker images with Go 1.27.5 to pick up standard library security fixes. [PR #765](https://github.com/riverqueue/riverui/pull/765).
-
+- Update River to v0.51.3 and River Pro to v0.35.0. [PR #767](https://github.com/riverqueue/riverui/pull/767).
 - Upgrade the workflow diagram to React Flow 13 and preserve job selection in the diagram. [PR #751](https://github.com/riverqueue/riverui/pull/751).
 - The `riverui` and `riverproui` Go module zips include only Go source, module files, docs, and the built frontend. Repository tooling, development configuration, and test files are no longer published, and a release fails if its zip would include anything else or leave out part of the built frontend. [PR #745](https://github.com/riverqueue/riverui/pull/745).
 
