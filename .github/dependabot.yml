@@ -109,6 +109,10 @@ updates:
       - "/.github/actions/**"
     schedule:
       interval: "monthly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     cooldown:
       default-days: 7
     labels:

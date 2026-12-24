@@ -45,7 +45,7 @@ jobs:
           fetch-depth: 1
 
       - name: Install Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
           cache: "npm"
           cache-dependency-path: package-lock.json
@@ -61,7 +61,7 @@ jobs:
         run: npm exec vite build -- --sourcemap false
 
       - name: Setup Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@v7.1.0
         with:
           check-latest: true
           go-version: stable
@@ -199,7 +199,7 @@ jobs:
           cat ${{ env.OUTPUT_DIR }}/${{ steps.module_info.outputs.module_name }}/@v/list
 
       - name: Upload packaged module
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           if-no-files-found: error
           name: module
@@ -226,7 +226,7 @@ jobs:
           aws --version | grep -F "aws-cli/${AWS_CLI_VERSION} "
 
       - name: Download packaged module
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: module
           path: module
