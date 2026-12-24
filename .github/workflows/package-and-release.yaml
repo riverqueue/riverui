@@ -29,119 +29,63 @@ on:
         description: "A secret access key passed from the caller workflow"
         required: true
 
+env:
+  MODULE_BASE: ${{ inputs.module-base }}
+  # "." is the base module; "./riverproui" is the module below it.
+  MODULE_DIR: ${{ inputs.module-dir }}
+  # Lowercase only: a module proxy's file names escape capital letters.
+  VERSION_PATTERN: 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9a-z.-]+)?'
+  # "v1.2.3" and "riverproui/v1.2.3" both name version "v1.2.3".
+  VERSION_TAG: ${{ inputs.version-tag }}
+
 jobs:
   package:
     name: Package
     runs-on: ubuntu-latest
+    cache-mode: none
     env:
       OUTPUT_DIR: /tmp/mod-zip-result
     outputs:
       latest_version: ${{ steps.version_list.outputs.latest_version }}
 
     steps:
+      - name: Check version tag
+        run: |
+          if ! echo "${VERSION_TAG##*/}" | grep -Eqx "$VERSION_PATTERN"; then
+            echo "Error: \"$VERSION_TAG\" doesn't name a version."
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 1
+          persist-credentials: false
 
       - name: Install Node.js
         uses: actions/setup-node@v7.2.0
         with:
-          cache: "npm"
-          cache-dependency-path: package-lock.json
-          check-latest: true
-          node-version: "24"
-
-      - name: Install dependencies
-        run: npm ci
-        shell: sh
-
-      - name: Build JS 🏗️
-        #  exclude sourcemaps from packaged Go releases:
-        run: npm exec vite build -- --sourcemap false
+          node-version-file: packager/.tool-versions
+          package-manager-cache: false
 
       - name: Setup Go
         uses: actions/setup-go@v7.1.0
         with:
-          check-latest: true
-          go-version: stable
-          cache-dependency-path: |
-            packager/go.sum
+          cache: false
+          go-version-file: packager/.tool-versions
 
-      - name: Display Go version
-        run: go version
-
-      - name: Install dependencies
-        working-directory: ./packager
-        run: |
-          echo "::group::go get"
-          go get -t ./...
-          echo "::endgroup::"
-
-      - name: Build packager
-        working-directory: ./packager
-        run: go install .
-
-      - name: Fetch tags
-        run: git fetch --tags -f origin
-
-      - name: Determine module names and version details
-        id: module_info
-        run: |
-          BASE_MODULE_NAME=${{ inputs.module-base }}
-          MODULE_NAME=$(go list -m)
-          echo "base_module_name=${BASE_MODULE_NAME}" >> $GITHUB_OUTPUT
-          echo "module_name=${MODULE_NAME}" >> $GITHUB_OUTPUT
-          if [ "$MODULE_NAME" == "$BASE_MODULE_NAME" ]; then
-            TAG_PREFIX=""
-          else
-            TAG_PREFIX=${MODULE_NAME#$BASE_MODULE_NAME/}/
-          fi
-          echo "tag_prefix=${TAG_PREFIX}" >> $GITHUB_OUTPUT
-          VERSION_TAG=${{ inputs.version-tag }}
-          echo "version_tag=${VERSION_TAG}" >> $GITHUB_OUTPUT
-          VERSION_NUMBER=${VERSION_TAG#$TAG_PREFIX}
-          echo "version_number=${VERSION_NUMBER}" >> $GITHUB_OUTPUT
-        working-directory: ${{ inputs.module-dir }}
-
-      - name: Extract timestamp
-        id: extract_timestamp
-        run: echo "timestamp=$(git log -1 --format=%ct ${{ steps.module_info.outputs.version_tag }})" >> $GITHUB_OUTPUT
-
-      - name: print stuff
-        run: |
-          echo "base module: ${{ steps.module_info.outputs.base_module_name }}"
-          echo "module: ${{ steps.module_info.outputs.module_name }}"
-          echo "tag_prefix: ${{ steps.module_info.outputs.tag_prefix }}"
-          echo "timestamp: ${{ steps.extract_timestamp.outputs.timestamp }}"
-          echo "version_tag: ${{ steps.module_info.outputs.version_tag }}"
-          echo "version_number: ${{ steps.module_info.outputs.version_number }}"
-
-      - name: Remove all undesirable files
-        # Remove all files that we don't want to end up in the final mod
-        # release .zip file. The packager fails if anything remains besides
-        # Go source, module files, docs, and embedded frontend files.
-        run: ./packager/remove-unpackaged-files.sh
-
-      - name: Package module
-        # if: startsWith(github.ref, 'refs/tags/')
-        #
-        # The riverui module at the repository's root embeds the built
-        # frontend, so require all of it there. riverproui embeds none.
-        run: |
-          packager \
-            -dir ${{ inputs.module-dir }} \
-            -output ${{ env.OUTPUT_DIR }} \
-            -mod ${{ steps.module_info.outputs.module_name }} \
-            ${{ inputs.module-dir == '.' && '-require-frontend' || '' }} \
-            -timestamp ${{ steps.extract_timestamp.outputs.timestamp }} \
-            -version ${{ steps.module_info.outputs.version_number }}
+      - name: Build modules
+        run: make release/build VERSION="${VERSION_TAG##*/}" OUT="$OUTPUT_DIR"
 
       - name: Extract sorted version list and write files
         id: version_list
+        env:
+          AFTER_VERSION: ${{ inputs.after-version }}
         run: |
-          AFTER_VERSION="${{ inputs.after-version }}"
-          TAG_PREFIX="${{ steps.module_info.outputs.tag_prefix }}"
+          git fetch --tags -f origin
+
+          FILES_DIR="${OUTPUT_DIR}/${MODULE_BASE}${MODULE_DIR#.}/@v"
+          echo "files_dir=${FILES_DIR}" >> $GITHUB_OUTPUT
+          TAG_PREFIX="${VERSION_TAG%"${VERSION_TAG##*/}"}"
           TAG_MATCHER="${TAG_PREFIX}v*"
 
           # Get all versions in SemVer order with common prereleases before finals
@@ -155,7 +99,7 @@ jobs:
             -c versionsort.suffix=.alpha \
             -c versionsort.suffix=-pre \
             -c versionsort.suffix=.pre \
-            tag -l "$TAG_MATCHER" --sort=version:refname | sed "s#^$TAG_PREFIX##")
+            tag -l "$TAG_MATCHER" --sort=version:refname | sed "s#^$TAG_PREFIX##" | grep -Ex "$VERSION_PATTERN")
 
           # Filter versions strictly after the threshold if specified
           if [ -n "$AFTER_VERSION" ]; then
@@ -173,37 +117,25 @@ jobs:
             exit 1
           fi
 
-          LIST_FILE="${{ env.OUTPUT_DIR }}/${{ steps.module_info.outputs.module_name }}/@v/list"
+          LIST_FILE="${FILES_DIR}/list"
           echo "$VERSION_LIST" > "$LIST_FILE"
 
           # `@latest` follows Go's rule rather than the list's order: the
           # highest release version, or the highest prerelease only when the
           # module has no release version. A new prerelease tag doesn't
           # become the latest version.
-          LATEST_VERSION=$(packager -latest-from-list "$LIST_FILE")
+          LATEST_VERSION=$(cd packager && go run . -latest-from-list "$LIST_FILE")
 
           echo "Latest version: $LATEST_VERSION"
 
-          if [ -z "$LATEST_VERSION" ]; then
-            echo "Error: Latest version is empty."
-            exit 1
-          fi
-
           echo "latest_version=${LATEST_VERSION}" >> $GITHUB_OUTPUT
-
-      - name: List results
-        run: |
-          tree ${{ env.OUTPUT_DIR }}
-          ls -la ${{ env.OUTPUT_DIR }}/${{ steps.module_info.outputs.module_name }}
-          ls -la ${{ env.OUTPUT_DIR }}/${{ steps.module_info.outputs.module_name }}/@v
-          cat ${{ env.OUTPUT_DIR }}/${{ steps.module_info.outputs.module_name }}/@v/list
 
       - name: Upload packaged module
         uses: actions/upload-artifact@v7.0.2
         with:
           if-no-files-found: error
           name: module
-          path: ${{ env.OUTPUT_DIR }}/${{ steps.module_info.outputs.module_name }}/@v/
+          path: ${{ steps.version_list.outputs.files_dir }}/
 
   # Publishes what the package job built. This job runs nothing from the
   # repository: it takes the module path and version from the workflow's
@@ -239,21 +171,14 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           BUCKET: ${{ inputs.storage-bucket }}
           LATEST_VERSION: ${{ needs.package.outputs.latest_version }}
-          MODULE_BASE: ${{ inputs.module-base }}
-          MODULE_DIR: ${{ inputs.module-dir }}
-          VERSION_TAG: ${{ inputs.version-tag }}
         run: |
-          # "." is the base module; "./riverproui" is the module below it.
           MODULE="${MODULE_BASE}${MODULE_DIR#.}"
-          # "v1.2.3" and "riverproui/v1.2.3" both give "v1.2.3".
           VERSION="${VERSION_TAG##*/}"
 
-          for version in "$VERSION" "$LATEST_VERSION"; do
-            if ! echo "$version" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?'; then
-              echo "Error: \"$version\" is not a version."
-              exit 1
-            fi
-          done
+          if ! echo "$LATEST_VERSION" | grep -Eqx "$VERSION_PATTERN"; then
+            echo "Error: \"$LATEST_VERSION\" is not a version."
+            exit 1
+          fi
           if ! grep -Fqx "$LATEST_VERSION" module/list; then
             echo "Error: latest version $LATEST_VERSION is not in the version list."
             exit 1
