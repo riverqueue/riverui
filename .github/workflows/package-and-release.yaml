@@ -259,8 +259,19 @@ jobs:
             exit 1
           fi
 
+          # Never overwrite a published version file. If one can't be created, it
+          # must already be published with the same bytes. Otherwise fail before
+          # the list and `@latest` change.
           for ext in info mod zip; do
-            aws s3 cp "module/${VERSION}.${ext}" "s3://${BUCKET}/${MODULE}/@v/${VERSION}.${ext}"
+            file="${VERSION}.${ext}"
+            if ! aws s3api put-object --if-none-match '*' --bucket "$BUCKET" --key "${MODULE}/@v/${file}" --body "module/${file}"; then
+              aws s3 cp "s3://${BUCKET}/${MODULE}/@v/${file}" "published/${file}"
+              if ! cmp "published/${file}" "module/${file}"; then
+                echo "Error: ${MODULE} ${file} is already published with different contents."
+                exit 1
+              fi
+              echo "${MODULE} ${file} is already published with the same contents, skipping."
+            fi
           done
           aws s3 cp module/list "s3://${BUCKET}/${MODULE}/@v/list"
           aws s3 cp "s3://${BUCKET}/${MODULE}/@v/${LATEST_VERSION}.info" "s3://${BUCKET}/${MODULE}/@latest"
