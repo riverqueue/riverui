@@ -2,7 +2,7 @@ name: riverui-dev
 
 services:
   postgres:
-    image: "postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71"
+    image: "postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8"
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
