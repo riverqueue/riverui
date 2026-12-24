@@ -36,7 +36,7 @@ runs:
   steps:
     - name: Install Go
       id: go
-      uses: actions/setup-go@v7
+      uses: actions/setup-go@v7.1.0
       with:
         cache: false
         check-latest: true
@@ -77,7 +77,7 @@ runs:
     # Only a full-suite job saves, after downloading the complete module graph.
     - name: Restore and save module cache
       if: inputs.save-module-cache == 'true'
-      uses: actions/cache@v6
+      uses: actions/cache@v6.1.0
       with:
         path: ${{ env.RIVERUI_GO_MOD_CACHE }}
         key: ${{ steps.cache-config.outputs.module-prefix }}-${{ steps.cache-config.outputs.dependency-hash }}
@@ -86,7 +86,7 @@ runs:
 
     - name: Restore module cache
       if: inputs.save-module-cache != 'true'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@v6.1.0
       with:
         path: ${{ env.RIVERUI_GO_MOD_CACHE }}
         key: ${{ steps.cache-config.outputs.module-prefix }}-${{ steps.cache-config.outputs.dependency-hash }}
@@ -100,7 +100,7 @@ runs:
     # than repeatedly rebuilding against an immutable dependency-only archive.
     - name: Restore and save build cache
       if: inputs.save-build-cache == 'true'
-      uses: actions/cache@v6
+      uses: actions/cache@v6.1.0
       with:
         path: ${{ env.RIVERUI_GO_BUILD_CACHE }}
         key: ${{ steps.cache-config.outputs.build-prefix }}-${{ steps.cache-config.outputs.dependency-hash }}-${{ steps.cache-config.outputs.source-hash }}
@@ -110,7 +110,7 @@ runs:
 
     - name: Restore build cache
       if: inputs.save-build-cache != 'true'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@v6.1.0
       with:
         path: ${{ env.RIVERUI_GO_BUILD_CACHE }}
         key: ${{ steps.cache-config.outputs.build-prefix }}-${{ steps.cache-config.outputs.dependency-hash }}-${{ steps.cache-config.outputs.source-hash }}

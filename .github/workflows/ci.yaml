@@ -44,7 +44,7 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Setup Go ${{ matrix.go-version }}
-        uses: ./.github/actions/setup-go-ci
+        uses: $/.github/actions/setup-go-ci
         with:
           build-cache-scope: postgres-${{ matrix.postgres-version }}-race
           go-version: ${{ matrix.go-version }}
@@ -101,7 +101,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@v7.1.0
         with:
           cache: false
           check-latest: true
@@ -117,7 +117,7 @@ jobs:
 
       - name: Install Node.js
         if: steps.check.outputs.unpublished == 'true'
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
           check-latest: true
           node-version: "24"
@@ -128,7 +128,7 @@ jobs:
 
       - name: Upload riverui candidate
         if: steps.check.outputs.unpublished == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           if-no-files-found: error
           name: riverui-candidate
@@ -166,12 +166,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       # Restore the build cache of the Go 1.26 and PostgreSQL 18 test job for
       # warm open source dependencies, without saving it.
       - name: Setup Go
-        uses: ./.github/actions/setup-go-ci
+        uses: $/.github/actions/setup-go-ci
         with:
           build-cache-scope: postgres-18-race
           go-version: "1.26"
@@ -179,7 +179,7 @@ jobs:
 
       - name: Download riverui candidate
         if: needs.riverui_candidate.outputs.unpublished == 'true'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: riverui-candidate
           path: ${{ runner.temp }}/candidate-proxy
@@ -211,7 +211,7 @@ jobs:
         run: go test ./... -race -timeout 2m
 
       - name: Install golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v9.3.0
         with:
           install-only: true
           skip-save-cache: true
@@ -234,7 +234,7 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Set up Go for lint
-        uses: ./.github/actions/setup-go-ci
+        uses: $/.github/actions/setup-go-ci
         with:
           go-version: stable
 
@@ -244,7 +244,7 @@ jobs:
         run: make fake_assets
 
       - name: Lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v9.3.0
         with:
           # golangci-lint needs to be run separately for every Go module, and
           # its GitHub Action doesn't provide any way to do that. Have it fetch
@@ -272,7 +272,7 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Setup sqlc
-        uses: sqlc-dev/setup-sqlc@v5
+        uses: sqlc-dev/setup-sqlc@v5.0.0
         with:
           sqlc-version: "1.31.0"
 
@@ -302,7 +302,7 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Install Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
           cache: "npm"
           cache-dependency-path: package-lock.json
@@ -322,7 +322,7 @@ jobs:
         run: npm exec vite build -- --sourcemap false
 
       - name: Set up Go for module zip check
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@v7.1.0
         with:
           cache-dependency-path: packager/go.sum
           check-latest: true
@@ -349,7 +349,7 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Install Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
           cache: "npm"
           cache-dependency-path: package-lock.json
@@ -362,7 +362,7 @@ jobs:
 
       - name: Cache ESLint
         id: cache-eslint
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: .eslintcache
           key: eslint-v1-${{ runner.os }}-${{ matrix.node-version }}-${{ hashFiles('**/package-lock.json') }}
@@ -389,7 +389,7 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Setup Go
-        uses: ./.github/actions/setup-go-ci
+        uses: $/.github/actions/setup-go-ci
         with:
           # The binaries embed the production frontend. Refresh their build
           # archive when its sources or build configuration change as well.
@@ -397,7 +397,7 @@ jobs:
           go-version: stable
 
       - name: Install Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v7.2.0
         with:
           cache: "npm"
           cache-dependency-path: package-lock.json
@@ -440,7 +440,7 @@ jobs:
         run: ls -l ./build
 
       - name: Cut release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.1.0
         if: startsWith(github.ref, 'refs/tags/')
         with:
           files: |
