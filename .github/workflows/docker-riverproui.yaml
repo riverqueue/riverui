@@ -253,7 +253,7 @@ jobs:
 
       - name: Install Cosign
         if: ${{ !inputs.retag_only }}
-        uses: sigstore/cosign-installer@v3.9.1
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v6.3.3
@@ -535,7 +535,7 @@ jobs:
         uses: oras-project/setup-oras@v2.0.5
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@v3.9.1
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Resolve manifest digest
         id: resolve-digest
