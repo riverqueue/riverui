@@ -13,12 +13,8 @@
 #   in dist and the static files in public stay, because Go embeds them)
 # * sqlc configuration and query sources, which only generate code
 #
-# `.git` stays because the release workflow reads tags after packaging, and
-# module zips never include it.
-#
-# The release workflow runs it before packaging each module, and
-# `make check/modzip` runs it on a copy of the working tree. The packager's
-# check rejects anything this script misses.
+# Release builds and `make check/modzip` run it on an export of the repository.
+# The packager's check rejects anything this script misses.
 
 set -eu
 

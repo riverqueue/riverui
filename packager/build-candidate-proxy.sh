@@ -12,9 +12,8 @@
 #
 # riverui and riverproui release from one commit, so riverproui's go.sum holds
 # the hash of a riverui version that's published only after that commit is
-# tagged. Module zips are reproducible, so building the frontend and packaging
-# riverui from an export of the tracked files, as the release workflow does,
-# gives the zip that the release will publish.
+# tagged. build-release.sh gives a commit's module zips the same hashes
+# everywhere, so it builds the riverui that the release will publish.
 #
 # A version that's already published is skipped, because its published zip is
 # the one that counts. On an ordinary commit it is, and this only asks
@@ -64,29 +63,9 @@ fi
 tree="$(git stash create || true)"
 tree="${tree:-HEAD}"
 
-export_dir="$(mktemp -d)"
 modcache="$(mktemp -d)"
-trap 'rm -rf "$export_dir" "$modcache"' EXIT
-git archive "$tree" | tar -x -C "$export_dir"
-
-# Build the frontend as the release workflow does. Vite reads NODE_ENV and
-# VITE_ variables from the environment, which would change the bundle.
-(
-	cd "$export_dir"
-	unset NODE_ENV $(env | sed -n 's/^\(VITE_[A-Za-z0-9_]*\)=.*/\1/p')
-	npm ci
-	npm exec vite build -- --sourcemap false
-	./packager/remove-unpackaged-files.sh
-)
-
-echo "packaging riverqueue.com/riverui@$version"
-(cd packager && go run . \
-	-dir "$export_dir" \
-	-mod riverqueue.com/riverui \
-	-output "$proxy_dir" \
-	-require-frontend \
-	-timestamp "$(git log -1 --format=%ct "$tree")" \
-	-version "$version")
+trap 'rm -rf "$modcache"' EXIT
+./packager/build-release.sh "$version" "$proxy_dir" "$tree"
 
 # The checksum database doesn't have the unpublished version either.
 export GOMODCACHE="$modcache" GOFLAGS=-modcacherw GONOSUMDB="riverqueue.com/riverui,$(go env GONOSUMDB)"

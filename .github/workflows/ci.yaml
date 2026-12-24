@@ -119,8 +119,7 @@ jobs:
         if: steps.check.outputs.unpublished == 'true'
         uses: actions/setup-node@v7.2.0
         with:
-          check-latest: true
-          node-version: "24"
+          node-version-file: packager/.tool-versions
 
       - name: Package riverui
         if: steps.check.outputs.unpublished == 'true'
@@ -316,20 +315,23 @@ jobs:
       - name: Test 🧪
         run: npm test
 
-      # Build the frontend the way releases do so that the module zip check
-      # below covers the same files a release packages.
-      - name: Build 🏗️
-        run: npm exec vite build -- --sourcemap false
-
-      - name: Set up Go for module zip check
+      - name: Set up Go for release build
         uses: actions/setup-go@v7.1.0
         with:
           cache-dependency-path: packager/go.sum
           check-latest: true
           go-version: stable
 
-      - name: Check module zips include the built frontend
-        run: make check/modzip MODZIP_REQUIRE_FRONTEND=true
+      - name: Install the release build's Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: packager/.tool-versions
+          package-manager-cache: false
+
+      # Builds the frontend and checks that the module zips include all of it,
+      # and nothing that shouldn't ship. A local build prints the same hashes.
+      - name: Build modules like a release
+        run: make release/build VERSION=v0.0.0 OUT="$RUNNER_TEMP/modules"
 
   js_lint:
     name: JS Lint
