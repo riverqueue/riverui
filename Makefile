@@ -31,6 +31,13 @@ check/modzip: ## Check that released Go module zips include only Go source, modu
 	go run . -check $(if $(filter true,$(MODZIP_REQUIRE_FRONTEND)),-require-frontend) -dir "$$export_dir"; \
 	go run . -check -dir "$$export_dir/riverproui"
 
+# CI builds releases with the same command, so a build of the same commit
+# prints the same hashes.
+.PHONY: release/build
+release/build: ## Build both Go modules at $VERSION from HEAD into $OUT and print their go.sum hashes
+	@test -n "$(VERSION)" -a -n "$(OUT)" || { echo "VERSION and OUT are required, like VERSION=v1.2.3 OUT=dir" >&2; exit 1; }
+	@./packager/build-release.sh "$(VERSION)" "$(OUT)"
+
 # Where the release targets package the riverui version that riverproui
 # requires, if it isn't published yet. The script explains why.
 CANDIDATE_PROXY ?= $(abspath $(or $(TMPDIR),/tmp)/riverui-candidate-proxy)

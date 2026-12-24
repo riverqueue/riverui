@@ -3,6 +3,7 @@
 !.env.example
 /packager/packager
 .tool-versions
+!/packager/.tool-versions
 /riverui
 /riverproui/riverproui
 

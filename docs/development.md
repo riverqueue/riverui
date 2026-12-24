@@ -81,7 +81,9 @@ $ npm run build
 
 The `riverui` module and the `riverproui` submodule release from one commit. In that commit `riverproui`'s `go.mod` requires the `riverui` version being released, and its `go.sum` holds the hash of a `riverui` zip that's published only once the commit is tagged. Module zips are reproducible, so `make release/prepare` builds the frontend and packages `riverui` locally the way the release workflow does, and writes the hash from that zip. CI packages `riverui` again from the pull request's commit and downloads `riverproui`'s dependencies through it, so a `go.sum` that doesn't match fails with a `checksum mismatch`. `make release/verify` makes the same check locally.
 
-Building the frontend needs the Node.js version that `package.json` requires.
+These commands need the exact Node.js version in `packager/.tool-versions`, which CI also uses. Go downloads its version from that file by itself.
+
+To build both modules the way CI does, without credentials, run `make release/build VERSION=v0.x.y OUT=dir`. It builds the last commit and prints each module's `go.sum` hash. To check a published release, check out its tag first, and compare both hashes with `Sum` from `go mod download -json riverqueue.com/riverui@v0.x.y riverqueue.com/riverui/riverproui@v0.x.y`.
 
 1. Fetch changes to the repo and any new tags. Export `VERSION` by incrementing the last tag, and start a branch:
 
