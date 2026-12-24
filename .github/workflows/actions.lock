@@ -31,7 +31,7 @@ workflows:
         - 'docker/setup-buildx-action@v4.4.1'
         - 'imjasonh/setup-crane@v0.7'
         - 'oras-project/setup-oras@v2.0.5'
-        - 'sigstore/cosign-installer@v3.9.1'
+        - 'sigstore/cosign-installer@v4.1.4'
     '.github/workflows/docker-riverui.yaml':
         - 'actions/attest-build-provenance@v4.2.2'
         - 'actions/checkout@v7.0.1'
@@ -141,9 +141,9 @@ dependencies:
         commit: 'sha1-7aaaa39a92a58d993bf61fb110ec1fe52ce4b965'
         owner_id: 81890686
         repo_id: 590286646
-    'sigstore/cosign-installer@v3.9.1':
-        ref: 'v3.9.1'
-        commit: 'sha1-398d4b0eeef1380460a10c8013a76f728fb906ac'
+    'sigstore/cosign-installer@v4.1.4':
+        ref: 'v4.1.4'
+        commit: 'sha1-881c63bd87e38389154debd8331404ce7ca8a3ab'
         owner_id: 71096353
         repo_id: 351211695
     'softprops/action-gh-release@v3.1.0':
