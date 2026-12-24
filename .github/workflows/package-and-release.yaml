@@ -163,6 +163,37 @@ jobs:
           name: module
           path: module
 
+      # The check below fails if go.mod asks for a newer Go than this one, and the
+      # runner's own Go can be older.
+      - name: Setup Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          cache: false
+          check-latest: true
+          go-version: stable
+
+      # riverproui's go.sum at the tagged commit records the riverui release's
+      # hash. Go fails this download if the packaged files don't match it. A
+      # version without a line there, like every riverproui version, has nothing
+      # to match, and only Go's checks of the zip's structure apply. go.sum
+      # comes from Git, not from the package job.
+      - name: Check module against go.sum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          MODULE="${MODULE_BASE}${MODULE_DIR#.}"
+          VERSION="${VERSION_TAG##*/}"
+          mkdir -p check "proxy/${MODULE}"
+          ln -s "$PWD/module" "proxy/${MODULE}/@v"
+
+          cd check
+          go mod init check
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/${GITHUB_REPOSITORY}/contents/riverproui/go.sum?ref=${GITHUB_SHA}" > go.sum
+          grep -F "${MODULE} ${VERSION} h1:" go.sum || echo "go.sum has no hash for ${MODULE} ${VERSION}."
+          GOMODCACHE="$(mktemp -d)" GOPROXY="file://${GITHUB_WORKSPACE}/proxy" GOSUMDB=off \
+            go mod download -json "${MODULE}@${VERSION}"
+
       - name: Sync files to R2
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
