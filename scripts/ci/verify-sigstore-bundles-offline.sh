@@ -84,6 +84,7 @@ verify_bundle_for_subject() {
     oras blob fetch --output /tmp/bundle.json "${IMAGE_NAME}@${bundle_blob}"
 
     if cosign verify-blob-attestation \
+      --type https://slsa.dev/provenance/v1 \
       --bundle /tmp/bundle.json \
       --new-bundle-format \
       --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
