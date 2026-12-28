@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/mod/module"
 	"golang.org/x/mod/semver"
+	"golang.org/x/mod/sumdb/dirhash"
 	"golang.org/x/mod/zip"
 )
 
@@ -144,6 +145,13 @@ func createBundle() error {
 	if err := zip.CreateFromDir(f, version, dir); err != nil {
 		return err
 	}
+
+	// Print the hash as go.sum records it, to compare with other builds.
+	hash, err := dirhash.HashZip(filepath.Join(vOutputDir, zipFilename), dirhash.Hash1)
+	if err != nil {
+		return err
+	}
+	fmt.Println(version.Path, version.Version, hash)
 
 	info := Info{
 		Version: version.Version,
