@@ -56,7 +56,8 @@ clean_env() {
 echo "building $version from $commit"
 (cd packager && clean_env go build -o "$temp_dir/packager" .)
 clean_env npm ci
-clean_env npm exec vite build -- --sourcemap false
+# Otherwise the bundle falls back to the development API URL in .env.local.
+clean_env VITE_RIVER_API_BASE_URL=/api npm exec vite build -- --sourcemap false
 clean_env ./packager/remove-unpackaged-files.sh
 
 package() {
