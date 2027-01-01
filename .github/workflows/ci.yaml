@@ -9,9 +9,10 @@ on:
   push:
     branches:
       - master
-    tags:
-      - "v*"
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   go_build_and_test:
@@ -48,8 +49,8 @@ jobs:
         with:
           build-cache-scope: postgres-${{ matrix.postgres-version }}-race
           go-version: ${{ matrix.go-version }}
-          # One full-suite job seeds the shared downloads; lint and release
-          # workloads must not freeze an archive with only their dependencies.
+          # One full-suite job seeds the shared downloads; lint must not freeze
+          # an archive with only its dependencies.
           save-module-cache: ${{ matrix.go-version == '1.27' && matrix.postgres-version == 18 && 'true' || 'false' }}
 
       - name: Display Go version
@@ -288,7 +289,7 @@ jobs:
         node-version:
           - "24"
       fail-fast: false
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     env:
       NODE_ENV: test
@@ -318,7 +319,9 @@ jobs:
       - name: Set up Go for release build
         uses: actions/setup-go@v7.1.0
         with:
-          cache-dependency-path: packager/go.sum
+          cache-dependency-path: |
+            go.sum
+            packager/go.sum
           check-latest: true
           go-version: stable
 
@@ -328,10 +331,11 @@ jobs:
           node-version-file: packager/.tool-versions
           package-manager-cache: false
 
-      # Builds the frontend and checks that the module zips include all of it,
-      # and nothing that shouldn't ship. A local build prints the same hashes.
-      - name: Build modules like a release
-        run: make release/build VERSION=v0.0.0 OUT="$RUNNER_TEMP/modules"
+      # Builds the frontend, checks that the module zips include all of it, and
+      # nothing that shouldn't ship, and builds the binaries from the riverui
+      # zip. A local build prints the same module hashes.
+      - name: Build the files of a release
+        run: ./packager/build-release-files.sh v0.0.0 "$RUNNER_TEMP/release-files"
 
   js_lint:
     name: JS Lint
@@ -378,75 +382,3 @@ jobs:
         run: npm exec tsc
         # Check tsc compilation even if there were linting issues:
         if: always()
-
-  release:
-    name: Release
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7.0.1
-
-      - name: Setup Go
-        uses: $/.github/actions/setup-go-ci
-        with:
-          # The binaries embed the production frontend. Refresh their build
-          # archive when its sources or build configuration change as well.
-          build-cache-extra-hash: ${{ hashFiles('src/**', 'package.json', 'package-lock.json', '*.config.*', 'tsconfig*.json', '.npmrc') }}
-          go-version: stable
-
-      - name: Install Node.js
-        uses: actions/setup-node@v7.2.0
-        with:
-          cache: "npm"
-          cache-dependency-path: package-lock.json
-          check-latest: true
-          node-version: "24"
-
-      - name: Install dependencies
-        run: npm ci
-        shell: sh
-
-      - name: Build UI bundle
-        env:
-          NODE_ENV: production
-          VITE_RIVER_API_BASE_URL: /api
-        run: npm exec vite build
-
-      # We use `export` below so that we can reuse the variables in the command
-      # itself (to make a filename). A subshell is used to make sure the export
-      # doesn't taint the environment (probably not necessary in GitHub Actions,
-      # but in case the command is copy/pasted to a shell where it is).
-      - name: Build Go darwin / amd64
-        run: $(export GOOS=darwin GOARCH=amd64; go build -o ./build/riverui_${GOOS}_${GOARCH} ./cmd/riverui)
-
-      - name: Build Go darwin / arm64
-        run: $(export GOOS=darwin GOARCH=arm64; go build -o ./build/riverui_${GOOS}_${GOARCH} ./cmd/riverui)
-
-      - name: Build Go linux / amd64
-        run: $(export GOOS=linux GOARCH=amd64; go build -o ./build/riverui_${GOOS}_${GOARCH} ./cmd/riverui)
-
-      - name: Build Go linux / arm64
-        run: $(export GOOS=linux GOARCH=arm64; go build -o ./build/riverui_${GOOS}_${GOARCH} ./cmd/riverui)
-
-      - name: List binaries
-        run: ls -l ./build
-
-      - name: Zip binaries
-        run: gzip ./build/*
-
-      - name: List zipped binaries
-        run: ls -l ./build
-
-      - name: Cut release
-        uses: softprops/action-gh-release@v3.1.0
-        if: startsWith(github.ref, 'refs/tags/')
-        with:
-          files: |
-            ./build/riverui_darwin_amd64.gz
-            ./build/riverui_darwin_arm64.gz
-            ./build/riverui_linux_amd64.gz
-            ./build/riverui_linux_arm64.gz

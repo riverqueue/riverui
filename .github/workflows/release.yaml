@@ -1,44 +1,121 @@
 name: Release
 
+# Releases both Go modules and the riverui binaries at the version of the root
+# `v*` tag. The riverproui/v* tag starts only the Docker build. See "Releasing a
+# new version" in docs/development.md.
 on:
   push:
-    branches:
-      - master
-      - "*"
-    tags:
-      # Additional packages must be added both here AND in the job list below:
-      - "v*"
-      - "riverproui/v*"
+    tags: ["v*"]
+
+# A release builds from the commit alone.
+cache-mode: none
+
+permissions: {}
 
 jobs:
-  release_riverui:
-    uses: ./.github/workflows/package-and-release.yaml
-    if: startsWith(github.ref, 'refs/tags/v')
-    with:
-      after-version: v0.4.0
-      module-base: riverqueue.com/riverui
-      module-dir: .
-      storage-bucket: ${{ vars.RELEASE_STORAGE_BUCKET }}
-      version-tag: ${{ github.ref_name}}
+  # Builds the release's files. It runs the repository's code and its
+  # dependencies, so it can only read the repository, and can't publish.
+  build:
+    name: Build files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
-    secrets:
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
 
-  release_riverproui:
-    uses: ./.github/workflows/package-and-release.yaml
-    if: startsWith(github.ref, 'refs/tags/riverproui/v')
-    with:
-      after-version: v0.12.1
-      module-base: riverqueue.com/riverui
-      module-dir: ./riverproui
-      storage-bucket: ${{ vars.RELEASE_STORAGE_BUCKET }}
-      version-tag: ${{ github.ref_name}}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Both modules release together, and this tag starts the River Pro UI Docker
+      # build.
+      - name: Check riverproui's tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="riverproui/$GITHUB_REF_NAME"
+          tagged="$(gh api "repos/{owner}/{repo}/commits/refs/tags/$tag" --jq .sha || true)"
+          if [ "$tagged" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::The tag $tag is missing or not on this commit. If it's missing, push it and re-run this job."
+            exit 1
+          fi
+
+      # The script that pushes the tags checks this too, but tags can be pushed
+      # without it.
+      - name: Check the riverui version that riverproui requires
+        run: |
+          required="$(awk '$1 == "riverqueue.com/riverui" { print $2 }' riverproui/go.mod)"
+          if [ "$required" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::This commit wasn't prepared for $GITHUB_REF_NAME: riverproui requires riverui $required."
+            exit 1
+          fi
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: packager/.tool-versions
+          package-manager-cache: false
+
+      - name: Setup Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          cache: false
+          go-version-file: packager/.tool-versions
+
+      - name: Build files
+        run: ./packager/build-release-files.sh "$GITHUB_REF_NAME" release-files
+
+      - name: Upload the files
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          if-no-files-found: error
+          name: release-files
+          path: release-files
+
+  # Publishes what the build job built. River's publish Worker accepts only a job
+  # of this file in the `release` environment. This job can ask for the identity
+  # token, so it runs only one Go file from the tagged commit, which is as
+  # trustworthy as this file, and never code from dependencies or the build.
+  release:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: release
+    concurrency:
+      group: publish
+      queue: max
+    timeout-minutes: 10
     permissions:
-      contents: read
-    secrets:
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT_URL }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      contents: write
+      id-token: write
+
+    steps:
+      # Outside the workspace and before the checkout, so that nothing in it can
+      # replace the program.
+      - name: Download the files
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release-files
+
+      - name: Checkout the publish program
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: /packager/publishrelease/main.go
+          sparse-checkout-cone-mode: false
+
+      # Names every file, so that a missing or unexpected one stops the release.
+      # With the runner's own Go, so that nothing is downloaded.
+      - name: Publish the release
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          GOPROXY: "off"
+          GOTOOLCHAIN: local
+          GOWORK: "off"
+        run: |
+          go run packager/publishrelease/main.go "$GITHUB_REF_NAME" "$RUNNER_TEMP/release-files" \
+            "riverui-$GITHUB_REF_NAME.zip riverui-riverproui-$GITHUB_REF_NAME.zip" \
+            "riverui_darwin_amd64.gz riverui_darwin_arm64.gz riverui_linux_amd64.gz riverui_linux_arm64.gz"

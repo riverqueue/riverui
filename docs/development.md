@@ -85,6 +85,8 @@ These commands need the exact Node.js version in `packager/.tool-versions`, whic
 
 To build both modules the way CI does, without credentials, run `make release/build VERSION=v0.x.y OUT=dir`. It builds the last commit and prints each module's `go.sum` hash. To check a published release, check out its tag first, and compare both hashes with `Sum` from `go mod download -json riverqueue.com/riverui@v0.x.y riverqueue.com/riverui/riverproui@v0.x.y`. Tags up to `v0.23.1` don't have this command, so they can't be rebuilt this way.
 
+`packager/build-release-files.sh v0.x.y dir` builds everything that a release publishes: both zips, and the `riverui` binaries, which embed the frontend from the `riverui` zip. CI runs it for every change.
+
 1. Fetch changes to the repo and any new tags. Export `VERSION` by incrementing the last tag, and start a branch:
 
    ```shell
@@ -103,16 +105,24 @@ To build both modules the way CI does, without credentials, run `make release/bu
 
 3. Prepare a PR with the changes. Have it reviewed and merged. If changes to `riverui` merge to `master` after the PR's CI ran, its result is out of date, so wait for CI on `master` before tagging.
 
-4. Upon merge, pull down the changes, check `riverproui`'s `go.sum` against the merged commit, then tag both modules and push the tags:
+4. Upon merge, pull down the changes. Before any tag exists, create a draft GitHub release from the version's `CHANGELOG.md` section:
 
    ```shell
-   git pull origin master
-   make release/verify
-   git tag $VERSION
-   git tag riverproui/$VERSION -m "release riverproui/$VERSION"
-   git push origin $VERSION riverproui/$VERSION
+   git checkout master && git pull origin master
+   awk -v heading="## [$VERSION]" '/^## / { found = index($0, heading) == 1; next } found' CHANGELOG.md |
+     gh release create "$VERSION" --draft --title "$VERSION" --target "$(git rev-parse HEAD)" --notes-file -
    ```
 
-   Run `make release/verify` with no uncommitted changes to tracked files, because it packages them too. If it fails with a `checksum mismatch`, `riverui` changed after `make release/prepare`: don't tag, and rerun `make release/prepare` with the same version in a new PR.
+   Leave it a draft: the Release workflow adds the files and publishes it. Without a draft, for example for a prerelease that isn't in the changelog, the workflow creates the release with GitHub's generated notes.
 
-5. The build will cut a new release and create binaries automatically, but it won't have a good release message. Go the [release list](https://github.com/riverqueue/riverui/releases), find `$VERSION` and change the description to the release content in `CHANGELOG.md` (again, the build will have to finish first).
+5. Tag the commit for both modules:
+
+   ```shell
+   scripts/push-release-tags.sh "$VERSION"
+   ```
+
+   The script first runs `make release/verify` against the commit. It refuses a version that the commit wasn't prepared for, and a working tree with uncommitted changes to tracked files. If the check fails, it pushes no tags. A `checksum mismatch` means `riverui` changed after `make release/prepare`: delete the draft, rerun `make release/prepare` with the same version in a new PR, and continue from step 4 once it's merged. If the push fails, run the script again. If it then says that everything is up to date, the first push did arrive, so look for its Release run.
+
+   The tags start the Docker builds and one Release run, which publishes both modules and then the GitHub release with their zips and the binaries.
+
+   If the Release run fails partway, use "Re-run failed jobs", never "Re-run all jobs": the release accepts only the files that it already has, and a new build could differ.

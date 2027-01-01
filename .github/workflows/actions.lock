@@ -14,7 +14,6 @@ workflows:
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'
         - 'golangci/golangci-lint-action@v9.3.0'
-        - 'softprops/action-gh-release@v3.1.0'
         - 'sqlc-dev/setup-sqlc@v5.0.0'
     '.github/workflows/docker-riverproui.yaml':
         - 'actions/attest-build-provenance@v4.2.2'
@@ -41,13 +40,12 @@ workflows:
         - 'docker/login-action@v4.8.0'
         - 'docker/metadata-action@v6.2.0'
         - 'docker/setup-buildx-action@v4.4.1'
-    '.github/workflows/package-and-release.yaml':
+    '.github/workflows/release.yaml':
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
         - 'actions/setup-go@v7.1.0'
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'
-    '.github/workflows/release.yaml': []
 dependencies:
     'actions/attest-build-provenance@v4.2.2':
         ref: 'v4.2.2'
@@ -146,11 +144,6 @@ dependencies:
         commit: 'sha1-881c63bd87e38389154debd8331404ce7ca8a3ab'
         owner_id: 71096353
         repo_id: 351211695
-    'softprops/action-gh-release@v3.1.0':
-        ref: 'v3.1.0'
-        commit: 'sha1-b8fc24e13ab96efed5a0dd7ec0e96411a26065e3'
-        owner_id: 2242
-        repo_id: 204253808
     'sqlc-dev/setup-sqlc@v5.0.0':
         ref: 'v5.0.0'
         commit: 'sha1-bac53b7fb28c039a6c7f5736fd1e89744021bdd6'

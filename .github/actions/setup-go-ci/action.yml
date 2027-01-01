@@ -1,6 +1,6 @@
 # Share module downloads, but keep each workload's compiled code and test results
 # in a cache that can refresh after source changes. Dependency-only setup-go
-# caches are immutable, so a lint or release job can otherwise freeze an archive
+# caches are immutable, so a lint job can otherwise freeze an archive
 # without the race builds needed by tests.
 name: Set up Go for CI
 description: Install Go with shared module downloads and workload-specific build caches
@@ -11,9 +11,6 @@ inputs:
     description: >-
       Workload identifier; defaults to the workflow name and job ID. Test scopes
       must include the database version and race mode to isolate test results.
-    required: false
-  build-cache-extra-hash:
-    description: Additional input hash for generated or embedded assets
     required: false
   go-version:
     description: Go version or selector
@@ -51,7 +48,6 @@ runs:
       env:
         BUILD_CACHE_SCOPE: ${{ inputs.build-cache-scope || format('{0}-{1}', github.workflow, github.job) }}
         DEPENDENCY_HASH: ${{ hashFiles('**/go.mod', '**/go.sum', 'go.work', 'go.work.sum') }}
-        EXTRA_INPUT_HASH: ${{ inputs.build-cache-extra-hash }}
         GO_VERSION: ${{ steps.go.outputs.go-version }}
         SOURCE_HASH: ${{ hashFiles('**/*.go', '**/*.sql', '**/testdata/**', 'public/**', 'Makefile', '.golangci.yaml', '.github/actions/setup-go-ci/**', '.github/workflows/*') }}
       run: |
@@ -67,7 +63,7 @@ runs:
           echo "build-prefix=$build_cache_prefix"
           echo "dependency-hash=$DEPENDENCY_HASH"
           echo "module-prefix=$module_cache_prefix"
-          echo "source-hash=$SOURCE_HASH${EXTRA_INPUT_HASH:+-$EXTRA_INPUT_HASH}"
+          echo "source-hash=$SOURCE_HASH"
         } >> "$GITHUB_OUTPUT"
 
     # Downloads are independent of the Go version and workload. Hash every
